@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"strings"
+	"sync"
 )
 
 const (
@@ -113,6 +114,8 @@ type uxn struct {
 
 	deiHandlers [256]deiHandler
 	deoHandlers [256]deoHandler
+
+	mu sync.Mutex
 }
 
 func (u *uxn) addDevice(i byte, dev device) {
