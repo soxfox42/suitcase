@@ -28,6 +28,7 @@ func main() {
 	uxn.addDevice(0x1, &console)
 	uxn.addDevice(0xa, &file{})
 	uxn.addDevice(0xb, &file{})
+	uxn.addDevice(0xc, &datetime{})
 	uxn.load(rom)
 
 	console.setHasArgs(len(os.Args) > 2)
