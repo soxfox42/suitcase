@@ -24,6 +24,7 @@ func main() {
 
 	var uxn uxn
 	var console console
+	uxn.addDevice(0x0, &system{})
 	uxn.addDevice(0x1, &console)
 	uxn.addDevice(0xa, &file{})
 	uxn.addDevice(0xb, &file{})
