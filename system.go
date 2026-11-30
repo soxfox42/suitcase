@@ -50,20 +50,23 @@ func (s *system) expansion() {
 	switch cmd[0] {
 	case expMemset:
 		length := int(cmd[1])<<8 | int(cmd[2])
+		bank := int(cmd[3])<<24 | int(cmd[4])<<16
 		addr := int(cmd[5])<<8 | int(cmd[6])
 		byte := cmd[7]
 		length = min(length, 0x10000-addr)
-		buf := s.uxn.ram[addr : addr+length]
+		buf := s.uxn.ram[bank+addr : bank+addr+length]
 		for i := range buf {
 			buf[i] = byte
 		}
 	case expMemcpy, expMemcpyAlt:
 		length := int(cmd[1])<<8 | int(cmd[2])
+		srcBank := int(cmd[3])<<24 | int(cmd[4])<<16
 		srcAddr := int(cmd[5])<<8 | int(cmd[6])
-		destAddr := int(cmd[9])<<8 | int(cmd[10])
-		length = min(length, 0x10000-srcAddr, 0x10000-destAddr)
-		src := s.uxn.ram[srcAddr : srcAddr+length]
-		dest := s.uxn.ram[destAddr : destAddr+length]
+		dstBank := int(cmd[7])<<24 | int(cmd[8])<<16
+		dstAddr := int(cmd[9])<<8 | int(cmd[10])
+		length = min(length, 0x10000-srcAddr, 0x10000-dstAddr)
+		src := s.uxn.ram[srcBank+srcAddr : srcBank+srcAddr+length]
+		dest := s.uxn.ram[dstBank+dstAddr : dstBank+dstAddr+length]
 		copy(dest, src)
 	default:
 		fmt.Fprintf(os.Stderr, "Error: unknown expansion command %02x\n", cmd[0])

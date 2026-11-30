@@ -9,6 +9,8 @@ import (
 
 const usage = "Usage: womble file.rom"
 
+const banks = 0x10
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, usage)
@@ -23,6 +25,8 @@ func main() {
 	}
 
 	var uxn uxn
+	uxn.ram = make([]byte, banks*0x10000)
+
 	var console console
 	uxn.addDevice(0x0, &system{})
 	uxn.addDevice(0x1, &console)
@@ -36,7 +40,7 @@ func main() {
 	console.sendArgs(os.Args[2:])
 
 	consoleBuf := make([]byte, 1024)
-	for console.vector != 0 {
+	for console.vector != 0 && uxn.dev[portState] == 0 {
 		n, err := os.Stdin.Read(consoleBuf)
 		for i := range n {
 			console.sendByte(consoleBuf[i], conInput)

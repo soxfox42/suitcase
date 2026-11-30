@@ -107,7 +107,7 @@ func (s *stack) pop1() byte {
 }
 
 type uxn struct {
-	ram      [65536]byte
+	ram      []byte
 	dev      [256]byte
 	wst, rst stack
 
