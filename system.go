@@ -9,6 +9,9 @@ const (
 	sysExpansion = 0x2
 	sysWst       = 0x4
 	sysRst       = 0x5
+	sysRed       = 0x8
+	sysGreen     = 0xa
+	sysBlue      = 0xc
 )
 
 const (

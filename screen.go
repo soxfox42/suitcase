@@ -2,18 +2,42 @@ package main
 
 const (
 	scrVector = 0x0
+	scrWidth  = 0x2
+	scrHeight = 0x4
+	scrAuto   = 0x6
+	scrX      = 0x8
+	scrY      = 0xa
+	scrAddr   = 0xc
+	scrPixel  = 0xe
+	scrSprite = 0xf
+)
+
+const (
+	modePixelColor  = 0x03
+	modeSpriteColor = 0x0f
+	modeFlipX       = 0x10
+	modeFlipY       = 0x20
+	modeLayer       = 0x40
+	modeFill        = 0x80
+	mode2Bpp        = 0x80
+
+	autoX      = 0x01
+	autoY      = 0x02
+	autoAddr   = 0x04
+	autoLength = 0xf0
 )
 
 type screen struct {
 	uxn *uxn
 	dev []byte
 
-	width  int
-	height int
-	// Lower 4 bits are bg, upper 4 bits are fg
-	layers []byte
-
 	vector uint16
+	x, y   int
+	addr   uint16
+
+	width, height int
+	// 0000FGBG
+	layers []byte
 }
 
 func (s *screen) register(uxn *uxn, base byte) {
@@ -21,6 +45,17 @@ func (s *screen) register(uxn *uxn, base byte) {
 	s.dev = uxn.dev[base : base+0x10]
 
 	uxn.deoHandlers[base+scrVector+1] = s.setVector
+	uxn.deoHandlers[base+scrWidth+1] = s.setWidth
+	uxn.deoHandlers[base+scrHeight+1] = s.setHeight
+	uxn.deoHandlers[base+scrX+1] = s.setX
+	uxn.deoHandlers[base+scrY+1] = s.setY
+	uxn.deoHandlers[base+scrAddr+1] = s.setAddr
+	uxn.deoHandlers[base+scrPixel] = s.pixel
+	uxn.deoHandlers[base+scrSprite] = s.sprite
+
+	uxn.deiHandlers[base+scrX] = s.saveX
+	uxn.deiHandlers[base+scrY] = s.saveY
+	uxn.deiHandlers[base+scrAddr] = s.saveAddr
 }
 
 func (s *screen) setVector() {
@@ -32,5 +67,220 @@ func (s *screen) setSize(width, height int) {
 		s.layers = make([]byte, width*height)
 		s.width = width
 		s.height = height
+	}
+}
+
+func (s *screen) setWidth() {
+	s.setSize(int(s.dev[scrWidth])<<8|int(s.dev[scrWidth+1]), s.height)
+}
+
+func (s *screen) setHeight() {
+	s.setSize(s.width, int(s.dev[scrHeight])<<8|int(s.dev[scrHeight+1]))
+}
+
+func (s *screen) setX() {
+	s.x = int(s.dev[scrX])<<8 | int(s.dev[scrX+1])
+}
+
+func (s *screen) setY() {
+	s.y = int(s.dev[scrY])<<8 | int(s.dev[scrY+1])
+}
+
+func (s *screen) setAddr() {
+	s.addr = uint16(s.dev[scrAddr])<<8 | uint16(s.dev[scrAddr+1])
+}
+
+func (s *screen) saveX() byte {
+	s.dev[scrX+1] = byte(s.x)
+	return byte(s.x >> 8)
+}
+
+func (s *screen) saveY() byte {
+	s.dev[scrY+1] = byte(s.y)
+	return byte(s.y >> 8)
+}
+
+func (s *screen) saveAddr() byte {
+	s.dev[scrAddr+1] = byte(s.addr)
+	return byte(s.addr >> 8)
+}
+
+func (s *screen) pixel() {
+	if s.x >= s.width || s.y >= s.height {
+		return
+	}
+	mode := s.dev[scrPixel]
+	var mask byte = 0x3
+	var color byte = mode & modePixelColor
+	if mode&modeLayer != 0 {
+		mask <<= 2
+		color <<= 2
+	}
+	if mode&modeFill == 0 {
+		index := s.y*s.width + s.x
+		s.layers[index] &^= mask
+		s.layers[index] |= color
+
+		auto := s.dev[scrAuto]
+		if auto&autoX != 0 {
+			if mode&modeFlipX == 0 {
+				s.x++
+			} else {
+				s.x--
+			}
+		}
+		if auto&autoY != 0 {
+			if mode&modeFlipY == 0 {
+				s.y++
+			} else {
+				s.y--
+			}
+		}
+	} else {
+		var x1, y1, x2, y2 int
+		if mode&modeFlipX == 0 {
+			x1, x2 = s.x, s.width
+		} else {
+			x1, x2 = 0, s.x
+		}
+		if mode&modeFlipY == 0 {
+			y1, y2 = s.y, s.height
+		} else {
+			y1, y2 = 0, s.y
+		}
+		for y := y1; y < y2; y++ {
+			for x := x1; x < x2; x++ {
+				index := y*s.width + x
+				s.layers[index] &^= mask
+				s.layers[index] |= color
+			}
+		}
+	}
+}
+
+func (s *screen) sprite() {
+	mode := s.dev[scrSprite]
+	auto := s.dev[scrAuto]
+	var stepX, stepY int
+	if auto&autoY != 0 {
+		if mode&modeFlipX == 0 {
+			stepX = 8
+		} else {
+			stepX = -8
+		}
+	}
+	if auto&autoX != 0 {
+		if mode&modeFlipY == 0 {
+			stepY = 8
+		} else {
+			stepY = -8
+		}
+	}
+
+	colorNibble := mode & modeSpriteColor
+	var colorMap [4]byte
+	colorMap[0] = colorNibble >> 2
+	for i := 0; i < 3; i++ {
+		colorMap[i+1] = (byte(i) + colorNibble&3) & 3
+	}
+	var mask byte = 0x3
+	if mode&modeLayer != 0 {
+		mask <<= 2
+		for i := range colorMap {
+			colorMap[i] <<= 2
+		}
+	}
+	transparent := colorNibble%5 == 0
+
+	count := (auto >> 4) + 1
+	tileX, tileY := s.x, s.y
+
+	for _ = range count {
+		for j := 0; j < 8; j++ {
+			var row byte
+			var row2 byte
+			if mode&modeFlipY == 0 {
+				row = s.uxn.ram[s.addr+uint16(j)]
+				row2 = s.uxn.ram[s.addr+8+uint16(j)]
+			} else {
+				row = s.uxn.ram[s.addr+7-uint16(j)]
+				row2 = s.uxn.ram[s.addr+15-uint16(j)]
+			}
+			for i := 0; i < 8; i++ {
+				x := (tileX + i) & 0xffff
+				y := (tileY + j) & 0xffff
+				if x < 0 || x >= s.width || y < 0 || y >= s.height {
+					continue
+				}
+				index := y*s.width + x
+				var color byte
+				if mode&modeFlipX == 0 {
+					color = (row >> (7 - i)) & 1
+					if mode&mode2Bpp != 0 {
+						color |= ((row2 >> (7 - i)) & 1) << 1
+					}
+				} else {
+					color = (row >> i) & 1
+					if mode&mode2Bpp != 0 {
+						color |= ((row2 >> i) & 1) << 1
+					}
+				}
+				if transparent && color == 0 {
+					continue
+				}
+				s.layers[index] &^= mask
+				s.layers[index] |= colorMap[color]
+			}
+		}
+		tileX += stepX
+		tileY += stepY
+		if auto&autoAddr != 0 {
+			s.addr += 8
+			if mode&mode2Bpp != 0 {
+				s.addr += 8
+			}
+		}
+	}
+
+	if auto&autoX != 0 {
+		if mode&modeFlipX == 0 {
+			s.x += 8
+		} else {
+			s.x -= 8
+		}
+	}
+	if auto&autoY != 0 {
+		if mode&modeFlipY == 0 {
+			s.y += 8
+		} else {
+			s.y -= 8
+		}
+	}
+}
+
+func (s *screen) runFrame() {
+	if s.vector == 0 {
+		return
+	}
+	s.uxn.eval(s.vector)
+}
+
+// Writes into an RGBA32 framebuffer
+func (s *screen) compositeFrame(framebuffer []byte) {
+	var palette [4][3]byte
+	paletteData := s.uxn.dev[sysRed : sysRed+6]
+	for i, b := range paletteData {
+		palette[i*2%4][i/2] = (b & 0xf0) | (b >> 4)
+		palette[i*2%4+1][i/2] = (b & 0x0f) | (b << 4)
+	}
+
+	for i, b := range s.layers {
+		if b&0xc != 0 {
+			b >>= 2
+		}
+		framebuffer[i*4] = palette[b][0]
+		framebuffer[i*4+1] = palette[b][1]
+		framebuffer[i*4+2] = palette[b][2]
+		framebuffer[i*4+3] = 255
 	}
 }
