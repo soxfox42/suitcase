@@ -38,11 +38,15 @@ type screen struct {
 	width, height int
 	// 0000FGBG
 	layers []byte
+
+	colorTable [16][2][4]byte
 }
 
 func (s *screen) register(uxn *uxn, base byte) {
 	s.uxn = uxn
 	s.dev = uxn.dev[base : base+0x10]
+
+	s.setSize(512, 320)
 
 	uxn.deoHandlers[base+scrVector+1] = s.setVector
 	uxn.deoHandlers[base+scrWidth+1] = s.setWidth
@@ -56,6 +60,22 @@ func (s *screen) register(uxn *uxn, base byte) {
 	uxn.deiHandlers[base+scrX] = s.saveX
 	uxn.deiHandlers[base+scrY] = s.saveY
 	uxn.deiHandlers[base+scrAddr] = s.saveAddr
+
+	for scheme := range 16 {
+		base := &s.colorTable[scheme][0]
+		upper := &s.colorTable[scheme][1]
+		base[0] = byte(scheme >> 2)
+		for i := range 3 {
+			base[i+1] = byte(i + scheme&3)
+			if base[i+1] > 3 {
+				// Not 4, because Varvara color tables wrap back to 1
+				base[i+1] -= 3
+			}
+		}
+		for i, c := range base {
+			upper[i] = c << 2
+		}
+	}
 }
 
 func (s *screen) setVector() {
@@ -67,6 +87,10 @@ func (s *screen) setSize(width, height int) {
 		s.layers = make([]byte, width*height)
 		s.width = width
 		s.height = height
+		s.dev[scrWidth] = byte(width >> 8)
+		s.dev[scrWidth+1] = byte(width)
+		s.dev[scrHeight] = byte(height >> 8)
+		s.dev[scrHeight+1] = byte(height)
 	}
 }
 
@@ -178,17 +202,16 @@ func (s *screen) sprite() {
 	}
 
 	colorNibble := mode & modeSpriteColor
-	var colorMap [4]byte
-	colorMap[0] = colorNibble >> 2
-	for i := 0; i < 3; i++ {
-		colorMap[i+1] = (byte(i) + colorNibble&3) & 3
-	}
-	var mask byte = 0x3
-	if mode&modeLayer != 0 {
-		mask <<= 2
-		for i := range colorMap {
-			colorMap[i] <<= 2
-		}
+	var (
+		colorMap *[4]byte
+		mask     byte
+	)
+	if mode&modeLayer == 0 {
+		mask = 0x3
+		colorMap = &s.colorTable[colorNibble][0]
+	} else {
+		mask = 0xc
+		colorMap = &s.colorTable[colorNibble][1]
 	}
 	transparent := colorNibble%5 == 0
 

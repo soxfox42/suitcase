@@ -23,9 +23,6 @@ func (a *app) Update() error {
 		return ebiten.Termination
 	}
 	a.screen.runFrame()
-	if a.width == 0 || a.height == 0 {
-		return nil
-	}
 	if a.width != a.screen.width || a.height != a.screen.height {
 		a.width = a.screen.width
 		a.height = a.screen.height
@@ -49,16 +46,9 @@ func (a *app) Layout(width, height int) (int, int) {
 	return width, height
 }
 
-func (a *app) Run() {
-	const (
-		defaultWidth  = 512
-		defaultHeight = 320
-	)
-
-	a.width = defaultWidth
-	a.height = defaultHeight
-
-	ebiten.SetWindowSize(defaultWidth, defaultHeight)
+func (a *app) run() {
+	// Set the size here to prevent a layout jump, but the final resize happens in Update
+	ebiten.SetWindowSize(a.screen.width, a.screen.height)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowTitle("Uxn")
 

@@ -68,7 +68,7 @@ func main() {
 	})
 	wg.Go(func() {
 		app := app{uxn: &uxn, screen: &screen}
-		app.Run()
+		app.run()
 	})
 	wg.Wait()
 
