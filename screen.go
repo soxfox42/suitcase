@@ -1,5 +1,9 @@
 package main
 
+import (
+	"unsafe"
+)
+
 const (
 	scrVector = 0x0
 	scrWidth  = 0x2
@@ -184,11 +188,12 @@ func (s *screen) pixel() {
 		} else {
 			y1, y2 = 0, s.y
 		}
+		layers := s.layers
 		for y := y1; y < y2; y++ {
-			for x := x1; x < x2; x++ {
-				index := y*s.width + x
-				s.layers[index] &^= mask
-				s.layers[index] |= color
+			line := layers[y*s.width+x1 : y*s.width+x2]
+			for i := range line {
+				line[i] &^= mask
+				line[i] |= color
 			}
 		}
 	}
@@ -303,20 +308,31 @@ func (s *screen) runFrame() {
 
 // Writes into an RGBA32 framebuffer
 func (s *screen) compositeFrame(framebuffer []byte) {
-	var palette [4][3]byte
-	paletteData := s.uxn.dev[sysRed : sysRed+6]
-	for i, b := range paletteData {
-		palette[i*2%4][i/2] = (b & 0xf0) | (b >> 4)
-		palette[i*2%4+1][i/2] = (b & 0x0f) | (b << 4)
+	var palette [4]uint32
+	for ch := 0; ch < 3; ch++ {
+		hi, lo := s.uxn.dev[sysRed+ch*2], s.uxn.dev[sysRed+ch*2+1]
+		palette[0] |= uint32((hi&0xf0)|(hi>>4)) << (ch * 8)
+		palette[1] |= uint32((hi&0x0f)|(hi<<4)) << (ch * 8)
+		palette[2] |= uint32((lo&0xf0)|(lo>>4)) << (ch * 8)
+		palette[3] |= uint32((lo&0x0f)|(lo<<4)) << (ch * 8)
+	}
+	for i := range palette {
+		palette[i] |= 0xff000000
 	}
 
-	for i, b := range s.layers {
-		if b&0xc != 0 {
-			b >>= 2
+	var lut [16]uint32
+	for i := range lut {
+		if i&0xc != 0 {
+			lut[i] = palette[i>>2]
+		} else {
+			lut[i] = palette[i]
 		}
-		framebuffer[i*4] = palette[b][0]
-		framebuffer[i*4+1] = palette[b][1]
-		framebuffer[i*4+2] = palette[b][2]
-		framebuffer[i*4+3] = 255
+	}
+
+	layers := s.layers
+	length := len(layers)
+	pixels := unsafe.Slice((*uint32)(unsafe.Pointer(&framebuffer[0])), length)
+	for i := 0; i < length; i++ {
+		pixels[i] = lut[layers[i]&0x0f]
 	}
 }
