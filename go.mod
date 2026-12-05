@@ -1,4 +1,4 @@
-module womble
+module suitcase
 
 go 1.27.3
 

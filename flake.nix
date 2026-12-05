@@ -18,6 +18,7 @@
         let
           ebitenLibs = with pkgs; [
             libX11
+            libXcursor
             libGL
           ];
         in
@@ -38,7 +39,7 @@
           );
 
           packages.default = pkgs.buildGoModule {
-            pname = "womble";
+            pname = "suitcase";
             version = "0.1.0";
             src = ./.;
 
@@ -47,7 +48,7 @@
             nativeBuildInputs = with pkgs; [ makeWrapper ];
 
             postFixup = ''
-              wrapProgram $out/bin/womble \
+              wrapProgram $out/bin/suitcase \
                 --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath ebitenLibs}"
             '';
           };

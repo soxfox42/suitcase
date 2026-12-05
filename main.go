@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-const usage = "Usage: womble file.rom"
+const usage = "Usage: suitcase file.rom"
 
 const banks = 0x10
 

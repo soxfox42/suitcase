@@ -82,9 +82,19 @@ func (s *screen) setVector() {
 	s.vector = uint16(s.dev[conVector])<<8 | uint16(s.dev[conVector+1])
 }
 
+func (s *screen) updateLayers(width, height int) {
+	oldLayers := s.layers
+	s.layers = make([]byte, width*height)
+	copyWidth := min(width, s.width)
+	copyHeight := min(height, s.height)
+	for y := range copyHeight {
+		copy(s.layers[y*width:y*width+copyWidth], oldLayers[y*s.width:y*s.width+copyWidth])
+	}
+}
+
 func (s *screen) setSize(width, height int) {
 	if width != s.width || height != s.height {
-		s.layers = make([]byte, width*height)
+		s.updateLayers(width, height)
 		s.width = width
 		s.height = height
 		s.dev[scrWidth] = byte(width >> 8)
