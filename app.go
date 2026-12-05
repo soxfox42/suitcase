@@ -132,7 +132,7 @@ func (a *app) handleKeyboard() {
 }
 
 func (a *app) Update() error {
-	if a.screen.active {
+	if a.screen.active && !ebiten.IsWindowVisible() {
 		ebiten.SetWindowVisible(true)
 	}
 
