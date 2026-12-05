@@ -38,6 +38,7 @@ type screen struct {
 	width, height int
 	// 0000FGBG
 	layers []byte
+	active bool
 
 	colorTable [16][2][4]byte
 }
@@ -140,6 +141,7 @@ func (s *screen) saveAddr() byte {
 }
 
 func (s *screen) pixel() {
+	s.active = true
 	if s.x >= s.width || s.y >= s.height {
 		return
 	}
@@ -193,6 +195,7 @@ func (s *screen) pixel() {
 }
 
 func (s *screen) sprite() {
+	s.active = true
 	mode := s.dev[scrSprite]
 	auto := s.dev[scrAuto]
 	var stepX, stepY int

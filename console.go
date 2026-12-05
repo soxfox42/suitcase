@@ -1,6 +1,11 @@
 package main
 
-import "os"
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
 
 const (
 	conVector = 0x0
@@ -21,16 +26,34 @@ const (
 type console struct {
 	uxn    *uxn
 	dev    []byte
+	lines  chan []byte
 	vector uint16
 }
 
 func (c *console) register(uxn *uxn, base byte) {
 	c.uxn = uxn
 	c.dev = uxn.dev[base : base+0x10]
+	c.lines = make(chan []byte)
 
 	uxn.deoHandlers[base+conVector+1] = c.setVector
 	uxn.deoHandlers[base+conWrite] = c.write
 	uxn.deoHandlers[base+conError] = c.error
+
+	go func() {
+		consoleBuf := make([]byte, 1024)
+		for {
+			n, err := os.Stdin.Read(consoleBuf)
+			c.lines <- consoleBuf[:n]
+			if err != nil {
+				if errors.Is(err, io.EOF) {
+					close(c.lines)
+					break
+				}
+				fmt.Fprintf(os.Stderr, "Error reading stdin: %v\n", err)
+				os.Exit(1)
+			}
+		}
+	}()
 }
 
 func (c *console) setVector() {
@@ -72,5 +95,20 @@ func (c *console) sendArgs(args []string) {
 		} else {
 			c.sendByte('\n', conArgEnd)
 		}
+	}
+}
+
+func (c *console) sendStdin() {
+	select {
+	case line, ok := <-c.lines:
+		for _, b := range line {
+			c.sendByte(b, conInput)
+		}
+		if !ok {
+			c.sendByte('\n', conEnd)
+			c.lines = nil
+			return
+		}
+	default:
 	}
 }
