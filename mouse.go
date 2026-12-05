@@ -31,16 +31,20 @@ func (m *mouse) setVector() {
 
 func (m *mouse) update(x, y uint16, buttons byte) {
 	if x != m.curX || y != m.curY || buttons != m.curButtons {
-		m.curX, m.curY = x, y
-		m.curButtons = buttons
 		m.dev[mouseX] = byte(x >> 8)
 		m.dev[mouseX+1] = byte(x)
 		m.dev[mouseY] = byte(y >> 8)
 		m.dev[mouseY+1] = byte(y)
-		m.dev[mouseState] = buttons
+		// some ROMs overwrite this port so it triggers for only one frame
+		// for compatibility, only modify it when the state has actually changed
+		if buttons != m.curButtons {
+			m.dev[mouseState] = buttons
+		}
 		if m.vector != 0 {
 			m.uxn.eval(m.vector)
 		}
+		m.curX, m.curY = x, y
+		m.curButtons = buttons
 	}
 }
 
