@@ -11,10 +11,11 @@ import (
 const scrollStep = 1.0
 
 type app struct {
-	uxn     *uxn
-	console *console
-	screen  *screen
-	mouse   *mouse
+	uxn        *uxn
+	console    *console
+	screen     *screen
+	controller *controller
+	mouse      *mouse
 
 	width, height int
 	scale         int
@@ -70,6 +71,66 @@ func (a *app) handleMouse() {
 	}
 }
 
+func (a *app) handleKeyboard() {
+	var buttonMap = []ebiten.Key{
+		ebiten.KeyControl,
+		ebiten.KeyAlt,
+		ebiten.KeyShift,
+		ebiten.KeyHome,
+		ebiten.KeyUp,
+		ebiten.KeyDown,
+		ebiten.KeyLeft,
+		ebiten.KeyRight,
+	}
+	var buttons byte
+	for i, key := range buttonMap {
+		if ebiten.IsKeyPressed(key) {
+			buttons |= (1 << i)
+		}
+	}
+	a.controller.updateButtons(buttons)
+
+	inputText := ebiten.AppendInputChars(nil)
+	// this conversion means UTF-8 chars will go through as multiple bytes
+	// this might not be the best :/ we'll see
+	for _, c := range []byte(string(inputText)) {
+		a.controller.sendKey(c)
+	}
+
+	keysPressed := inpututil.AppendJustPressedKeys(nil)
+	modified := buttons&0x03 != 0
+	shifted := buttons&0x04 != 0
+	for _, key := range keysPressed {
+		switch key {
+		case ebiten.KeyBackspace:
+			a.controller.sendKey(8)
+		case ebiten.KeyTab:
+			a.controller.sendKey(9)
+		case ebiten.KeyEnter:
+			a.controller.sendKey(13)
+		case ebiten.KeyEscape:
+			a.controller.sendKey(27)
+		case ebiten.KeyDelete:
+			a.controller.sendKey(127)
+		default:
+			if !modified {
+				continue
+			}
+			name := ebiten.KeyName(key)
+			if name == "" {
+				continue
+			}
+			for _, c := range []byte(name) {
+				if shifted && 'a' <= c && c <= 'z' {
+					a.controller.sendKey(c - 'a' + 'A')
+				} else {
+					a.controller.sendKey(c)
+				}
+			}
+		}
+	}
+}
+
 func (a *app) Update() error {
 	if a.screen.active {
 		ebiten.SetWindowVisible(true)
@@ -78,6 +139,7 @@ func (a *app) Update() error {
 	a.console.sendStdin()
 	a.handleHotkeys()
 	a.handleMouse()
+	a.handleKeyboard()
 
 	if a.uxn.dev[portState] != 0 {
 		return ebiten.Termination

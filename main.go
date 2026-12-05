@@ -23,10 +23,11 @@ func main() {
 	}
 
 	var (
-		uxn     uxn
-		console console
-		screen  screen
-		mouse   mouse
+		uxn        uxn
+		console    console
+		screen     screen
+		controller controller
+		mouse      mouse
 	)
 
 	uxn.ram = make([]byte, banks*0x10000)
@@ -34,6 +35,7 @@ func main() {
 	uxn.addDevice(0x0, &system{})
 	uxn.addDevice(0x1, &console)
 	uxn.addDevice(0x2, &screen)
+	uxn.addDevice(0x8, &controller)
 	uxn.addDevice(0x9, &mouse)
 	uxn.addDevice(0xa, &file{})
 	uxn.addDevice(0xb, &file{})
@@ -44,7 +46,13 @@ func main() {
 	uxn.eval(0x100)
 	console.sendArgs(os.Args[2:])
 
-	app := app{uxn: &uxn, console: &console, screen: &screen, mouse: &mouse}
+	app := app{
+		uxn:        &uxn,
+		console:    &console,
+		screen:     &screen,
+		controller: &controller,
+		mouse:      &mouse,
+	}
 	app.run()
 
 	os.Exit(int(uxn.exitCode()))
