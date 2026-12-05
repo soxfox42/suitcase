@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"strings"
 )
@@ -68,8 +69,16 @@ type stack struct {
 
 func (s *stack) show(name string) string {
 	var sb strings.Builder
-	sb.WriteString(name)
-	sb.WriteRune(' ')
+	fmt.Fprintf(&sb, "%s ", name)
+	for i := s.ptr - 8; i != s.ptr; i++ {
+		fmt.Fprintf(&sb, "%02x", s.data[i])
+		if i == 0xff {
+			sb.WriteByte('|')
+		} else {
+			sb.WriteByte(' ')
+		}
+	}
+	fmt.Fprintf(&sb, "<%02x", s.ptr)
 	return sb.String()
 }
 

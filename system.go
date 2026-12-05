@@ -12,6 +12,7 @@ const (
 	sysRed       = 0x8
 	sysGreen     = 0xa
 	sysBlue      = 0xc
+	sysPrint     = 0xe
 )
 
 const (
@@ -37,6 +38,7 @@ func (s *system) register(uxn *uxn, base byte) {
 	uxn.deoHandlers[base+sysExpansion+1] = s.expansion
 	uxn.deoHandlers[base+sysWst] = s.writeWst
 	uxn.deoHandlers[base+sysRst] = s.writeRst
+	uxn.deoHandlers[base+sysPrint] = s.print
 }
 
 func (s *system) readWst() byte {
@@ -82,4 +84,9 @@ func (s *system) writeWst() {
 
 func (s *system) writeRst() {
 	s.uxn.rst.ptr = s.dev[sysRst]
+}
+
+func (s *system) print() {
+	fmt.Println(s.uxn.wst.show("WST"))
+	fmt.Println(s.uxn.rst.show("RST"))
 }
